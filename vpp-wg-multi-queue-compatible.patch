@@ -1,0 +1,187 @@
+diff --git a/src/plugins/wireguard/wireguard_input.c b/src/plugins/wireguard/wireguard_input.c
+index e4b03839e..f8f6fb2f1 100644
+--- a/src/plugins/wireguard/wireguard_input.c
++++ b/src/plugins/wireguard/wireguard_input.c
+@@ -718,13 +718,13 @@ wg_input_inline (vlib_main_t *vm, vlib_node_runtime_t *node,
+ 					wg_peer_assign_thread (thread_index));
+ 	    }
+ 
+-	  if (PREDICT_TRUE (thread_index != peer->input_thread_index))
+-	    {
+-	      other_next[n_other] = WG_INPUT_NEXT_HANDOFF_DATA;
+-	      other_bi[n_other] = buf_idx;
+-	      n_other += 1;
+-	      goto next;
+-	    }
++	  // if (PREDICT_TRUE (thread_index != peer->input_thread_index))
++	  //   {
++	  //     other_next[n_other] = WG_INPUT_NEXT_HANDOFF_DATA;
++	  //     other_bi[n_other] = buf_idx;
++	  //     n_other += 1;
++	  //     goto next;
++	  //   }
+ 
+ 	  lb = b[0];
+ 	  n_bufs = vlib_buffer_chain_linearize (vm, b[0]);
+@@ -925,11 +925,11 @@ wg_input_inline (vlib_main_t *vm, vlib_node_runtime_t *node,
+ 
+       if (PREDICT_FALSE (peer_idx && (last_peer_time_idx != peer_idx)))
+ 	{
+-	  if (PREDICT_FALSE (
+-		!ip46_address_is_equal (&peer->dst.addr, &out_src_ip) ||
+-		peer->dst.port != out_udp_src_port))
+-	    wg_peer_update_endpoint_from_mt (peeri, &out_src_ip,
+-					     out_udp_src_port);
++	  // if (PREDICT_FALSE (
++		// !ip46_address_is_equal (&peer->dst.addr, &out_src_ip) ||
++		// peer->dst.port != out_udp_src_port))
++	  //   wg_peer_update_endpoint_from_mt (peeri, &out_src_ip,
++		// 			     out_udp_src_port);
+ 	  wg_timers_any_authenticated_packet_received_opt (peer, time);
+ 	  wg_timers_any_authenticated_packet_traversal (peer);
+ 	  wg_peer_update_flags (*peer_idx, WG_PEER_ESTABLISHED, true);
+@@ -1054,11 +1054,11 @@ wg_input_post (vlib_main_t *vm, vlib_node_runtime_t *node, vlib_frame_t *frame,
+ 
+       if (PREDICT_FALSE (peer_idx && (last_peer_time_idx != peer_idx)))
+ 	{
+-	  if (PREDICT_FALSE (
+-		!ip46_address_is_equal (&peer->dst.addr, &out_src_ip) ||
+-		peer->dst.port != out_udp_src_port))
+-	    wg_peer_update_endpoint_from_mt (peeri, &out_src_ip,
+-					     out_udp_src_port);
++	  // if (PREDICT_FALSE (
++		// !ip46_address_is_equal (&peer->dst.addr, &out_src_ip) ||
++		// peer->dst.port != out_udp_src_port))
++	  //   wg_peer_update_endpoint_from_mt (peeri, &out_src_ip,
++		// 			     out_udp_src_port);
+ 	  wg_timers_any_authenticated_packet_received_opt (peer, time);
+ 	  wg_timers_any_authenticated_packet_traversal (peer);
+ 	  wg_peer_update_flags (*peer_idx, WG_PEER_ESTABLISHED, true);
+diff --git a/src/plugins/wireguard/wireguard_noise.h b/src/plugins/wireguard/wireguard_noise.h
+index f63165c09..3bc797a3d 100644
+--- a/src/plugins/wireguard/wireguard_noise.h
++++ b/src/plugins/wireguard/wireguard_noise.h
+@@ -31,8 +31,9 @@
+ /* Constants for the keypair */
+ #define REKEY_AFTER_MESSAGES	(1ull << 60)
+ #define REJECT_AFTER_MESSAGES	(UINT64_MAX - COUNTER_WINDOW_SIZE - 1)
+-#define REKEY_AFTER_TIME	120
+-#define REKEY_AFTER_TIME_RECV	165
++#define REKEY_AFTER_TIME	1200000
++#define REKEY_AFTER_TIME_RECV	1650000
++// #define REJECT_AFTER_TIME	1800000
+ #define REJECT_AFTER_TIME	180
+ #define REJECT_INTERVAL		(0.02)	/* fifty times per sec */
+ /* 24 = floor(log2(REJECT_INTERVAL)) */
+diff --git a/src/plugins/wireguard/wireguard_output_tun.c b/src/plugins/wireguard/wireguard_output_tun.c
+index a289ad548..cbcc3df30 100644
+--- a/src/plugins/wireguard/wireguard_output_tun.c
++++ b/src/plugins/wireguard/wireguard_output_tun.c
+@@ -5,6 +5,7 @@
+ 
+ #include <vlib/vlib.h>
+ #include <vnet/vnet.h>
++#include <vnet/udp/udp_inlines.h>
+ #include <vppinfra/error.h>
+ 
+ #include <wireguard/wireguard.h>
+@@ -530,6 +531,18 @@ wg_output_tun_inline (vlib_main_t *vm, vlib_node_runtime_t *node,
+ 	  message_data_wg = &hdr6_out->wg;
+ 	}
+ 
++      vnet_buffer (b[0])->ip.flow_hash =
++	is_ip4 ? ip4_compute_flow_hash ((ip4_header_t *) plain_data,
++					IP_FLOW_HASH_DEFAULT) :
++			ip6_compute_flow_hash ((ip6_header_t *) plain_data,
++					       IP_FLOW_HASH_DEFAULT);
++      u16 source_port = ip_udp_sport_entropy (b[0]);
++
++      if (is_ip4_out)
++	      hdr4_out->udp.src_port = source_port;
++      else
++	      hdr6_out->udp.src_port = source_port;
++
+       if (PREDICT_FALSE (last_adj_index != adj_index))
+ 	{
+ 	  wg_timers_any_authenticated_packet_sent_opt (peer, time);
+diff --git a/src/plugins/wireguard/wireguard_peer.c b/src/plugins/wireguard/wireguard_peer.c
+index 657714614..cbab4f7e0 100644
+--- a/src/plugins/wireguard/wireguard_peer.c
++++ b/src/plugins/wireguard/wireguard_peer.c
+@@ -377,10 +377,11 @@ wg_peer_update_endpoint (index_t peeri, const ip46_address_t *addr, u16 port)
+ {
+   wg_peer_t *peer = wg_peer_get (peeri);
+ 
+-  if (ip46_address_is_equal (&peer->dst.addr, addr) && peer->dst.port == port)
++  if (ip46_address_is_equal (&peer->dst.addr, addr)/* && peer->dst.port == port*/)
+     return;
+ 
+-  wg_peer_endpoint_init (&peer->dst, addr, port);
++  // wg_peer_endpoint_init (&peer->dst, addr, port);
++  wg_peer_endpoint_init (&peer->dst, addr, peer->dst.port);
+ 
+   u8 is_ip4 = ip46_address_is_ip4 (&peer->dst.addr);
+   vec_free (peer->rewrite);
+diff --git a/src/plugins/wireguard/wireguard_timer.c b/src/plugins/wireguard/wireguard_timer.c
+index f30497495..97688eafa 100644
+--- a/src/plugins/wireguard/wireguard_timer.c
++++ b/src/plugins/wireguard/wireguard_timer.c
+@@ -164,6 +164,7 @@ wg_expired_send_persistent_keepalive (vlib_main_t * vm, wg_peer_t * peer)
+ static void
+ wg_expired_new_handshake (vlib_main_t * vm, wg_peer_t * peer)
+ {
++  static bool first_handshake = true;
+   u32 ticks = timer_ticks_left (vm, peer->last_sent_packet,
+ 				peer->new_handshake_interval_tick);
+   if (ticks)
+@@ -172,7 +173,11 @@ wg_expired_new_handshake (vlib_main_t * vm, wg_peer_t * peer)
+       return;
+     }
+ 
+-  wg_send_handshake (vm, peer, false);
++  if (first_handshake) {
++    first_handshake = false;
++    wg_send_handshake(vm, peer, false);
++  }
++  // wg_send_handshake (vm, peer, false);
+ }
+ 
+ static void
+@@ -186,10 +191,10 @@ wg_expired_zero_key_material (vlib_main_t * vm, wg_peer_t * peer)
+       return;
+     }
+ 
+-  if (!wg_peer_is_dead (peer))
+-    {
+-      noise_remote_clear (vm, &peer->remote);
+-    }
++  // if (!wg_peer_is_dead (peer))
++  //   {
++  //     noise_remote_clear (vm, &peer->remote);
++  //   }
+ }
+ 
+ inline void
+diff --git a/src/plugins/wireguard/wireguard_timer.h b/src/plugins/wireguard/wireguard_timer.h
+index 5d63bbdb2..3c20db0dd 100644
+--- a/src/plugins/wireguard/wireguard_timer.h
++++ b/src/plugins/wireguard/wireguard_timer.h
+@@ -47,6 +47,8 @@ void wg_timers_any_authenticated_packet_traversal (wg_peer_t * peer);
+ static inline bool
+ wg_birthdate_has_expired (f64 birthday_seconds, f64 expiration_seconds)
+ {
++  if (expiration_seconds == REJECT_AFTER_TIME)
++    return false;
+   if (birthday_seconds == 0.0)
+     return true;
+   f64 now_seconds = vlib_time_now (vlib_get_main ());
+@@ -57,7 +59,8 @@ static_always_inline bool
+ wg_birthdate_has_expired_opt (f64 birthday_seconds, f64 expiration_seconds,
+ 			      f64 time)
+ {
+-  return (birthday_seconds + expiration_seconds) < time;
++  // return (birthday_seconds + expiration_seconds) < time;
++  return false;
+ }
+ 
+ #endif /* __included_wg_timer_h__ */
