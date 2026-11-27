@@ -18,10 +18,16 @@ rmmod ice
 rmmod wireguard
 modprobe ice
 # modprobe wireguard
-insmod /home/prognose/wireguard.ko # This is the patched version from the UDP source port hashing branch
+# insmod /home/prognose/kernels/6.11.6-wg-rps-hw/wireguard.ko
 # insmod /home/miolad/ice-2.6.6/src/ice.ko
 
 sleep 5
+
+# Increase MSI-X vectors for the NICs
+for dev in 0000:2a:00.0 0000:2c:00.0; do
+  devlink dev param set pci/$dev name msix_vec_per_pf_max value 128 cmode driverinit
+  devlink dev reload pci/$dev
+done
 
 # Assign addresses
 echo "Setting up MAC addresses"
@@ -40,8 +46,8 @@ ip link set ens1np0 up
 ip link set enp44s0np0 up
 
 rmmod irdma
-ethtool -L ens1np0 combined 96
-ethtool -L enp44s0np0 combined 96
+ethtool -L ens1np0 combined 48
+ethtool -L enp44s0np0 combined 48
 
 # Wireguard
 echo "Setting up Wireguard interfaces"
