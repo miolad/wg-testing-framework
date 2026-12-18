@@ -15,8 +15,7 @@ count=$1
 # Reload the ice driver to ensure that both ports are visible
 rmmod irdma
 rmmod ice
-# modprobe ice
-insmod /home/miolad/ice-2.6.6/src/ice.ko
+modprobe ice
 
 # Create vfs
 echo $((count + 2)) > /sys/class/net/ens1np0/device/sriov_numvfs

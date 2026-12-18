@@ -17,9 +17,6 @@ rmmod irdma
 rmmod ice
 rmmod wireguard
 modprobe ice
-# modprobe wireguard
-# insmod /home/prognose/kernels/6.11.6-wg-rps-hw/wireguard.ko
-# insmod /home/miolad/ice-2.6.6/src/ice.ko
 
 sleep 5
 

@@ -74,7 +74,7 @@ case $# in
         INTERVAL="$5"
         ;;
 esac
-VPPCTL_BIN=/home/miolad/wg-testing-framework/vpp/build-root/install-vpp-native/vpp/bin/vppctl
+VPPCTL_BIN=~/wg-testing-framework/vpp/build-root/install-vpp-native/vpp/bin/vppctl
 VPPCTL=("$VPPCTL_BIN")
 if [[ -n "$INSTANCE" ]]; then
     VPPCTL+=( -s "/run/vpp/cli${INSTANCE}.sock" )
